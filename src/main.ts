@@ -629,18 +629,16 @@ function installViewportHandling(): void {
   const applyHeight = () => {
     const vv = window.visualViewport;
     const height = vv ? vv.height : window.innerHeight;
-    document.documentElement.style.setProperty("--app-height", `${height}px`);
+    const style = document.documentElement.style;
+    const next = `${height}px`;
+    if (style.getPropertyValue("--app-height") === next) return;
+    if (isScreen("chat")) transcript.scrollToBottom();
+    style.setProperty("--app-height", next);
   };
 
   applyHeight();
   if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", () => {
-      applyHeight();
-      // Keep the newest message visible as the keyboard animates in.
-      if (isScreen("chat")) {
-        transcript.scrollToBottom(true);
-      }
-    });
+    window.visualViewport.addEventListener("resize", applyHeight);
     window.visualViewport.addEventListener("scroll", applyHeight);
   }
   window.addEventListener("resize", applyHeight);
@@ -4418,6 +4416,7 @@ function composerEnterSends(): boolean {
 }
 
 function applyEnterBehavior(): void {
+  if (isScreen("chat")) transcript.scrollToBottom();
   $("composer").classList.toggle("multiline", !composerEnterSends());
   const input = $<HTMLTextAreaElement>("composer-input");
   input.style.height = "auto";
@@ -5141,10 +5140,6 @@ function wireEvents(): void {
   input.addEventListener("input", () => {
     syncComposerDraft(input.value);
     applyEnterBehavior();
-  });
-  input.addEventListener("focus", () => {
-    // Give the IME a beat to open before chasing the bottom.
-    setTimeout(() => transcript.scrollToBottom(true), 300);
   });
   input.addEventListener("keydown", (e) => {
     if (
