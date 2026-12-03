@@ -1523,7 +1523,9 @@ function setTurnActive(active: boolean, label?: string): void {
   renderChatMenuRefresh();
   renderChatMenuDelete();
   show($("typing"), active);
-  show($("chat-interrupt"), active);
+  const stop = $<HTMLButtonElement>("chat-interrupt");
+  show(stop, active);
+  stop.disabled = !chat.turnKey || stoppingKey === chat.turnKey;
   $("typing-label").textContent =
     label ?? `${harnessById(chat.harness).agentName} is working…`;
   $<HTMLButtonElement>("composer-send").disabled = active;
@@ -2212,10 +2214,8 @@ async function followTurn(
       // open something else in the meantime.
       const finished = chat.threadId;
       const info = harnessById(chat.harness);
-      if (stoppingKey === key) {
-        stoppingKey = null;
-        transcript.addSystem("Turn stopped");
-      } else if (poll.exitCode === null) {
+      if (stoppingKey === key) stoppingKey = null;
+      if (poll.exitCode === null) {
         transcript.addError(
           `${info.agentName} ended without an exit status`,
           poll.stderr ||
@@ -2970,17 +2970,20 @@ async function fetchRemoteImage(path: string): Promise<string | null> {
 
 async function interruptTurn(): Promise<void> {
   const key = chat.turnKey;
-  if (!key || stoppingKey === key) return;
+  if (!chat.turnActive || !key || stoppingKey === key) return;
+  const generation = chatGeneration;
   stoppingKey = key;
   setTurnActive(true, "Stopping…");
   try {
     // `followTurn` reads the turn's last output and reports its end.
     await api.stopTurn(key);
-    showAlert("Session stopped", "The session was stopped successfully.");
   } catch (err) {
-    stoppingKey = null;
-    if (chat.turnKey !== key) return;
-    setTurnActive(true);
+    if (stoppingKey === key) stoppingKey = null;
+    if (chatGeneration !== generation) {
+      toast("Could not stop the previous turn");
+      return;
+    }
+    if (chat.turnActive && chat.turnKey === key) setTurnActive(true);
     transcript.addError("Could not stop the turn", String(err));
   }
 }
